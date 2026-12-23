@@ -35,12 +35,12 @@ jobs:
     steps:
       # The calling repo: the code to build. (In a called workflow, checkout
       # fetches the CALLER's repository.)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
       # This repo: only the scripts/ folder, pinned to main.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: ivcap-works/ivcap-builder-support
           ref: main

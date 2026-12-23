@@ -54,7 +54,7 @@ jobs:
           case "$CONTEXT" in ""|/*|*..*|*[!A-Za-z0-9._/-]*) echo "bad context" >&2; exit 1 ;; esac
         shell: bash
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Docker login
         env:
