@@ -32,6 +32,10 @@ on:
         description: "Directory inside the repo to run make in (make -C <dir>)"
         type: string
         default: "."
+      make-vars:
+        description: "Make variables, one KEY=VALUE per line (like `make KEY=VALUE ...`). Blank lines and lines starting with # are ignored."
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -43,6 +47,7 @@ jobs:
     env:
       TARGET: ${{ inputs.target }}
       WD: ${{ inputs.working-directory }}
+      MAKE_VARS: ${{ inputs.make-vars }}
       CRED_DIR: /etc/ivcap-builder
     steps:
       - name: Validate inputs
@@ -55,6 +60,19 @@ jobs:
           for f in registry-host registry-user registry-token; do
             [[ -r "$CRED_DIR/$f" ]] || { echo "missing or unreadable $CRED_DIR/$f on this runner" >&2; exit 1; }
           done
+          # make-vars: one KEY=VALUE per line. Each is later passed to make as ONE argument
+          # (never through a shell), so quotes are literal and nothing is expanded.
+          VARS_FILE="$(mktemp "$RUNNER_TEMP/make-vars.XXXXXX")"
+          echo "MAKE_VARS_FILE=$VARS_FILE" >> "$GITHUB_ENV"
+          n=0
+          while IFS= read -r line || [[ -n "$line" ]]; do
+            line="${line%$'\r'}"
+            [[ -z "${line//[[:space:]]/}" || "$line" == \#* ]] && continue
+            [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*=[^[:cntrl:]]*$ ]] || { echo "bad make-vars line (need KEY=VALUE, no control characters): '$line'" >&2; exit 1; }
+            (( ${#line} <= 1000 )) || { echo "make-vars line too long: '${line:0:40}...'" >&2; exit 1; }
+            (( ++n <= 50 )) || { echo "too many make-vars (max 50)" >&2; exit 1; }
+            printf '%s\n' "$line" >> "$VARS_FILE"
+          done <<< "$MAKE_VARS"
           command -v docker >/dev/null || { echo "docker not found on this runner" >&2; exit 1; }
           command -v make   >/dev/null || { echo "make not found on this runner" >&2; exit 1; }
 
@@ -89,7 +107,10 @@ jobs:
 
       - name: make ${{ inputs.target }}
         shell: bash
-        run: make -C "$WD" -- "$TARGET"
+        run: |
+          mapfile -t VARS < "$MAKE_VARS_FILE"
+          echo "make -C $WD ${VARS[*]} $TARGET"
+          make -C "$WD" "${VARS[@]+"${VARS[@]}"}" -- "$TARGET"
 
       - name: Docker logout and cleanup
         if: always()
@@ -99,3 +120,4 @@ jobs:
             [[ -z "${REGISTRY:-}" ]] || docker logout "$REGISTRY" || true
             rm -rf "$DOCKER_CONFIG"
           fi
+          rm -f "${MAKE_VARS_FILE:-}"

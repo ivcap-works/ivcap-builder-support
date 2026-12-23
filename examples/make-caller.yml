@@ -11,3 +11,8 @@ jobs:
     with:
       target: docker-publish          # make target to run
       # working-directory: services/api   # optional, default "." (make -C <dir>)
+      # make-vars: |                      # optional: one KEY=VALUE per line, like `make KEY=VALUE ...`
+      #   GOOS=linux
+      #   GOARCH=amd64
+      #   GO_VERSION_RUNTIME=go1.27.4
+      #   TARGET_PLATFORM=linux/amd64

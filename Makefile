@@ -4,7 +4,7 @@
 ORG           ?= ivcap-works
 CI_REPO       ?= ivcap-builder-support
 # Space-separated repo names allowed to use the "trusted" runner group
-TRUSTED_REPOS ?=
+TRUSTED_REPOS ?= "ivcap-core"
 # Preview by default; use APPLY=1 to make changes
 APPLY         ?= 0
 
