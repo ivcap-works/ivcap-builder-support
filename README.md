@@ -31,14 +31,16 @@ jobs:
       poetry-version: "2.5.3"          # optional; default 2.5.3
       ivcap-plugin-version: "0.6.3"    # optional; empty = latest
       # publish: false                 # default true; false = build only, no login or push
-      # image-name: my-svc             # default: built image name without tag/arch suffix
-      # image-tag: latest              # default latest
+      # image-name: my-svc             # default: built image name; _amd64 is appended
+      # image-tag: ""                 # default: tag of the built image (git commit hash)
       # docker-domain: science-digital # default
 ```
 
-`publish` defaults to **true**. The workflow then runs two steps: `scripts/build-poetry.sh` (`poetry ivcap docker-build`) and `scripts/docker-publish.sh`, which logs in with the robot account (files on the runner, next section), tags the image as `<registry>/<docker-domain>/<image-name>:<image-tag>` and runs `docker push`. Set `publish: false` for a build-only run.
+`publish` defaults to **true**. The workflow then runs two steps: `scripts/build-poetry.sh` (`poetry ivcap docker-build`) and `scripts/docker-publish.sh`, which logs in with the robot account (files on the runner, next section), tags the image as `<registry>/<docker-domain>/<image-name>_<arch>:<image-tag>` and runs `docker push`. Set `publish: false` for a build-only run.
 
-Publish inputs: `docker-domain` (default `science-digital`), `image-name` (default: the built image's name without tag and `_<arch>` suffix, e.g. `my_svc`) and `image-tag` (default `latest`). The login uses its own throw-away Docker config directory, so the robot login never touches the runner account's normal `~/.docker/config.json`. The image must be `amd64`. The registry layout `<registry>/<domain>/<name>:<tag>` is my reading of the `docker-publish-internal` example, so check it against your registry.
+`arch` (default `amd64`) is passed to the plugin as `--arch`, so the build uses `--platform linux/amd64` whatever the runner host reports; it needs `poetry-plugin-ivcap` >= 0.6.4 (the script installs `>=0.6.4` by default and rejects an older `ivcap-plugin-version`). `image-tag`, if set, is passed to the build as `--tag` as well as used for the push.
+
+Publish inputs: `docker-domain` (default `science-digital`), `image-name` (default: the built image's name without tag and `_<arch>` suffix, e.g. `my_svc`) and `image-tag` (default: the built image's tag, the git commit hash). The login uses its own throw-away Docker config directory, so the robot login never touches the runner account's normal `~/.docker/config.json`. The image must be `amd64`. The registry layout `<registry>/<domain>/<name>_<arch>:<tag>`, e.g. `.../batch_tester_amd64:566c371`, is my reading of the `docker-publish-internal` example, so check it against your registry.
 
 ## Registry credential on the Docker runner
 

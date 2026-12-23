@@ -31,13 +31,17 @@ on:
         type: string
         default: "science-digital"
       image-name:
-        description: Image name in the registry. Empty = the built image's name without tag and _<arch> suffix.
+        description: "Base image name (empty = built image name without tag and arch suffix). The architecture is appended, e.g. name_amd64."
         type: string
         default: ""
-      image-tag:
-        description: Tag to publish under
+      arch:
+        description: "Image architecture, passed to the plugin as --arch (needs poetry-plugin-ivcap >= 0.6.4)"
         type: string
-        default: "latest"
+        default: "amd64"
+      image-tag:
+        description: "Tag to publish under (empty = the tag of the built image, the git commit hash)."
+        type: string
+        default: ""
       ivcap-plugin-version:
         description: Exact poetry-plugin-ivcap version, e.g. 0.6.3. Empty = latest release.
         type: string
@@ -73,6 +77,8 @@ jobs:
           WD: ${{ inputs.working-directory }}
           POETRY_VERSION: ${{ inputs.poetry-version }}
           IVCAP_PLUGIN_VERSION: ${{ inputs.ivcap-plugin-version }}
+          ARCH: ${{ inputs.arch }}
+          IMAGE_TAG: ${{ inputs.image-tag }}
         run: bash _builder/scripts/build-poetry.sh "$WD"
 
       # Registry host, robot account and password are read by the script from
@@ -86,4 +92,5 @@ jobs:
           DOCKER_DOMAIN: ${{ inputs.docker-domain }}
           IMAGE_NAME: ${{ inputs.image-name }}
           IMAGE_TAG: ${{ inputs.image-tag }}
+          REQUIRE_ARCH: ${{ inputs.arch }}
         run: bash _builder/scripts/docker-publish.sh

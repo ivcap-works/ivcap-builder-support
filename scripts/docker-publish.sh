@@ -20,8 +20,11 @@
 #   IMAGE_LOCAL    (required) local image to publish, e.g. my_svc_amd64:1a2b3c4
 #                  (the `image` output of scripts/build-poetry.sh)
 #   DOCKER_DOMAIN  [science-digital] project/domain in the registry
-#   IMAGE_NAME     [IMAGE_LOCAL without the tag and without the _<arch> suffix]
-#   IMAGE_TAG      [latest]
+#   IMAGE_NAME     [IMAGE_LOCAL without tag and _<arch> suffix] base name; the
+#                  architecture is always appended: <IMAGE_NAME>_<arch>
+#   IMAGE_TAG      [the tag of IMAGE_LOCAL, e.g. the git commit hash]
+#
+# Result: <registry>/<domain>/<name>_<arch>:<tag>, e.g. .../batch_tester_amd64:566c371
 #   REQUIRE_ARCH   [amd64] the image must have this architecture
 #   CRED_DIR       [/etc/ivcap-builder]
 set -euo pipefail
@@ -31,7 +34,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 IMAGE_LOCAL="${IMAGE_LOCAL:-}"
 DOCKER_DOMAIN="${DOCKER_DOMAIN:-science-digital}"
 IMAGE_NAME="${IMAGE_NAME:-}"
-IMAGE_TAG="${IMAGE_TAG:-latest}"
+IMAGE_TAG="${IMAGE_TAG:-${IMAGE_LOCAL##*:}}"
 REQUIRE_ARCH="${REQUIRE_ARCH:-amd64}"
 CRED_DIR="${CRED_DIR:-/etc/ivcap-builder}"
 
@@ -61,6 +64,9 @@ REGISTRY_USER="$(tr -d '\r\n' < "${CRED_DIR}/registry-user")"
 ARCH="$(docker image inspect --format '{{.Architecture}}' "${IMAGE_LOCAL}" 2>/dev/null)" \
   || die "local image '${IMAGE_LOCAL}' not found"
 [[ "${ARCH}" == "${REQUIRE_ARCH}" ]] || die "image '${IMAGE_LOCAL}' is ${ARCH}, expected ${REQUIRE_ARCH}"
+
+# The real architecture (amd64) is used in the name, whatever the local name said (x86_64).
+IMAGE_NAME="${IMAGE_NAME}_${ARCH}"
 
 REMOTE="${REGISTRY}/${DOCKER_DOMAIN}/${IMAGE_NAME}:${IMAGE_TAG}"
 
