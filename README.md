@@ -9,7 +9,7 @@ This repo must stay **public** (public repos can only call public workflows) and
 
 | Workflow | What it does | Runner label | Who may use it |
 |---|---|---|---|
-| `.github/workflows/poetry-build.yml` | runs `scripts/build-poetry.sh`: pinned Poetry + `poetry-plugin-ivcap` in a throw-away virtualenv, then `poetry ivcap docker-build`, in a chosen directory (**needs Docker on the runner**) | `piplup-ev` | any repo in the org |
+| `.github/workflows/poetry-build.yml` | runs `scripts/build-poetry.sh`: pinned Poetry + `poetry-plugin-ivcap` in a throw-away virtualenv, then logs in and runs `poetry ivcap docker-publish` (or only `docker-build` with `publish: false`), in a chosen directory (**needs Docker and the `ivcap` CLI on the runner**) | `piplup-ev` | any repo in the org |
 | `.github/workflows/docker-publish.yml` | docker login, build, push | `docker-builder` | named repos only |
 
 Calling them: see `examples/`. Inputs are validated by the workflows. `docker-publish.yml` takes no secrets: the registry host and the single robot account are read from files on the Docker runner (next section).
@@ -30,10 +30,10 @@ jobs:
       working-directory: "."
       poetry-version: "2.5.3"          # optional; default 2.5.3
       ivcap-plugin-version: "0.6.3"    # optional; empty = latest
-      # publish: true                  # also log in and run `poetry ivcap docker-publish`
+      # publish: false                 # default true; false = build only, no login or push
 ```
 
-`publish: true` makes `poetry-build.yml` log in with the robot account (files on the runner, next section) and run `poetry ivcap docker-publish` instead of `docker-build`. The plugin pushes with the `ivcap` CLI (`ivcap package push --force --local <image>`), so the `ivcap` CLI must be installed and authenticated for the `github-runner` account on that machine. Whether the CLI uses the Docker login is not verified.
+`publish` defaults to **true**: `poetry-build.yml` logs in with the robot account (files on the runner, next section) and runs `poetry ivcap docker-publish`. Set `publish: false` for a build-only run (`poetry ivcap docker-build`). The plugin pushes with the `ivcap` CLI (`ivcap package push --force --local <image>`), so the `ivcap` CLI must be installed and authenticated for the `github-runner` account on that machine. Whether the CLI uses the Docker login is not verified.
 
 ## Registry credential on the Docker runner
 

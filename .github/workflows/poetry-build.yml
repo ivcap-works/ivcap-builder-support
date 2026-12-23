@@ -4,8 +4,8 @@
 #
 # The build logic is scripts/build-poetry.sh in this repo, fetched from main on
 # every run (nothing is deployed on the runner machine). It installs Poetry and
-# poetry-plugin-ivcap and runs `poetry ivcap docker-build`, or, with `publish: true`,
-# logs in to the registry and runs `poetry ivcap docker-publish`.
+# poetry-plugin-ivcap, logs in to the registry and runs `poetry ivcap docker-publish`
+# (default), or only `poetry ivcap docker-build` with `publish: false`.
 #
 # !! That needs Docker (with buildx) on the runner. Check the `runs-on` labels. !!
 name: poetry-build
@@ -22,9 +22,9 @@ on:
         type: string
         default: "2.5.3"
       publish:
-        description: If true, log in to the local registry and run `poetry ivcap docker-publish` (build + push) instead of `docker-build`
+        description: If true (default), log in to the local registry and run `poetry ivcap docker-publish` (build + push). Set false to only run `docker-build`.
         type: boolean
-        default: false
+        default: true
       ivcap-plugin-version:
         description: Exact poetry-plugin-ivcap version, e.g. 0.6.3. Empty = latest release.
         type: string
