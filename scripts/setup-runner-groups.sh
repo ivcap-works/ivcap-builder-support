@@ -25,7 +25,7 @@
 #   CI_REPO            repo holding the reusable workflows   (required)
 #   TRUSTED_REPOS      space-separated repo names allowed to use group `trusted`
 #   POETRY_WORKFLOW    [poetry-build.yml]
-#   TRUSTED_WORKFLOWS  [poetry-build.yml docker-publish.yml]  ("" = all workflows)
+#   TRUSTED_WORKFLOWS  [poetry-build.yml docker-publish.yml make-deploy.yml]  ("" = all workflows)
 #   BUILDER_REF        [refs/heads/main]
 #   POETRY_GROUP       [poetry-only]
 #   TRUSTED_GROUP      [trusted]
@@ -38,7 +38,7 @@ ORG="${ORG:-ivcap-works}"
 CI_REPO="${CI_REPO:-}"
 TRUSTED_REPOS="${TRUSTED_REPOS:-}"
 POETRY_WORKFLOW="${POETRY_WORKFLOW:-poetry-build.yml}"
-TRUSTED_WORKFLOWS="${TRUSTED_WORKFLOWS-poetry-build.yml docker-publish.yml}"
+TRUSTED_WORKFLOWS="${TRUSTED_WORKFLOWS-poetry-build.yml docker-publish.yml make-deploy.yml}"
 BUILDER_REF="${BUILDER_REF:-refs/heads/main}"
 POETRY_GROUP="${POETRY_GROUP:-poetry-only}"
 TRUSTED_GROUP="${TRUSTED_GROUP:-trusted}"

@@ -1,0 +1,13 @@
+# Caller for ivcap-builder-support/.github/workflows/make-deploy.yml
+# The calling repo must be in the TRUSTED_REPOS list of runner group `trusted`.
+name: deploy
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    uses: ivcap-works/ivcap-builder-support/.github/workflows/make-deploy.yml@main
+    with:
+      target: docker-publish          # make target to run
+      # working-directory: services/api   # optional, default "." (make -C <dir>)

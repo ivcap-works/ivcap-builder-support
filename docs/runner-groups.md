@@ -16,6 +16,7 @@ Status: written from GitHub's documentation, not yet run against the org. Test a
 |---|---|
 | `.github/workflows/poetry-build.yml` | Reusable workflow: `poetry ivcap docker-build`, then `docker-publish.sh` (default). Needs Docker. Currently runs on label `piplup-ev`. |
 | `.github/workflows/docker-publish.yml` | Reusable workflow: docker login + build + push. Runs on label `docker-builder`. |
+| `.github/workflows/make-deploy.yml` | Reusable workflow: docker login, `make -C <dir> <target>`, logout and cleanup. Runs on label `docker-builder`. |
 | `scripts/docker-publish.sh` | Logs in to the registry with the robot account (files on the runner), tags and pushes the image built by `build-poetry.sh`. |
 | `scripts/build-poetry.sh` | Build script used by `poetry-build.yml`; fetched from `main` on every run. Needs python3 with venv and Docker on the runner. |
 | `examples/poetry-caller.yml`, `examples/docker-caller.yml` | What a calling repo contains. |
@@ -31,7 +32,7 @@ This repo (`ivcap-builder-support`) must be public if any caller is public (a pu
 |---|---|---|
 | Repository access | All repositories | Selected repositories (the named list) |
 | Allow public repositories | On | On |
-| Workflow restriction | Selected workflows: `ivcap-works/ivcap-builder-support/.github/workflows/poetry-build.yml@refs/heads/main` | Selected workflows: one entry per builder, for example `.../poetry-build.yml@refs/heads/main` and `.../docker-publish.yml@refs/heads/main` |
+| Workflow restriction | Selected workflows: `ivcap-works/ivcap-builder-support/.github/workflows/poetry-build.yml@refs/heads/main` | Selected workflows: one entry per builder, for example `.../poetry-build.yml@refs/heads/main`, `.../docker-publish.yml@refs/heads/main` and `.../make-deploy.yml@refs/heads/main` |
 | Runner in the group | `piplup-ev` (label `piplup-ev`) | a runner on a worker node with Docker, label `docker-builder` |
 
 A runner is in one group at a time, so each group needs its own runner. Do not put the Docker runner on the Kubernetes control-plane node.

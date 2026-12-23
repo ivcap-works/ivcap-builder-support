@@ -1,0 +1,101 @@
+# Reusable workflow: log in to the local registry, run `make <target>` in the
+# caller's repo (optionally in a sub-directory, like `make -C <dir>`), then log
+# out and remove the credentials again, also when make fails.
+#
+# Put it at .github/workflows/make-deploy.yml and add
+#   ivcap-works/ivcap-builder-support/.github/workflows/make-deploy.yml@refs/heads/main
+# to the workflow list of the runner group `trusted` (setup-runner-groups.sh does this).
+#
+# !! The caller's Makefile runs on the Docker runner with a logged-in docker !!
+# !! config. Anything in that Makefile can use the robot account. This is why !!
+# !! the workflow belongs to the `trusted` group (named repos only).          !!
+#
+# Registry host and the single robot account are read from root-owned files on the
+# runner (never from GitHub, never from the caller); see README.md, "Registry
+# credential on the Docker runner":
+#   /etc/ivcap-builder/registry-host, registry-user, registry-token
+#
+# While make runs, these environment variables are set for it:
+#   DOCKER_CONFIG  a private docker config dir that holds the login
+#   REGISTRY       the registry host from registry-host
+# Plain `docker push <registry>/...` in the Makefile therefore works without its own login.
+name: make-deploy
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: "make target to run, for example docker-publish or deploy"
+        type: string
+        required: true
+      working-directory:
+        description: "Directory inside the repo to run make in (make -C <dir>)"
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  make-deploy:
+    runs-on: [self-hosted, docker-builder]
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ inputs.target }}
+      WD: ${{ inputs.working-directory }}
+      CRED_DIR: /etc/ivcap-builder
+    steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          # Inputs come from the calling repo: never trust them.
+          # A target may not start with '-' (it would be taken as a make option).
+          [[ "$TARGET" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$ ]] || { echo "bad target '$TARGET'" >&2; exit 1; }
+          case "$WD" in ""|/*|*..*|*[!A-Za-z0-9._/-]*) echo "bad working-directory '$WD'" >&2; exit 1 ;; esac
+          for f in registry-host registry-user registry-token; do
+            [[ -r "$CRED_DIR/$f" ]] || { echo "missing or unreadable $CRED_DIR/$f on this runner" >&2; exit 1; }
+          done
+          command -v docker >/dev/null || { echo "docker not found on this runner" >&2; exit 1; }
+          command -v make   >/dev/null || { echo "make not found on this runner" >&2; exit 1; }
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check working directory
+        shell: bash
+        run: |
+          [[ -d "$WD" ]] || { echo "working-directory '$WD' does not exist in the repo" >&2; exit 1; }
+          # a symlink inside the repo must not lead out of it
+          real="$(cd "$WD" && pwd -P)"; root="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
+          case "$real/" in "$root"/*) ;; *) echo "working-directory '$WD' resolves outside the repository" >&2; exit 1 ;; esac
+
+      - name: Docker login
+        shell: bash
+        run: |
+          REGISTRY="$(tr -d '\r\n' < "$CRED_DIR/registry-host")"
+          [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || { echo "bad registry host in $CRED_DIR/registry-host" >&2; exit 1; }
+          # Private docker config for this job only (removed in the last step).
+          NORMAL_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/docker-config.XXXXXX")"
+          chmod 700 "$DOCKER_CONFIG"
+          echo "REGISTRY=$REGISTRY" >> "$GITHUB_ENV"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"   # set first: cleanup must find it even if login fails
+          # a fresh config dir has no CLI plugins: reuse the normal ones (buildx)
+          if [[ -d "$NORMAL_CONFIG/cli-plugins" ]]; then ln -sfn "$NORMAL_CONFIG/cli-plugins" "$DOCKER_CONFIG/cli-plugins"; fi
+          export DOCKER_CONFIG
+          # Password via stdin, never on a command line.
+          docker login "$REGISTRY" --username "$(tr -d '\r\n' < "$CRED_DIR/registry-user")" --password-stdin < "$CRED_DIR/registry-token"
+
+      - name: make ${{ inputs.target }}
+        shell: bash
+        run: make -C "$WD" -- "$TARGET"
+
+      - name: Docker logout and cleanup
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${DOCKER_CONFIG:-}" && -d "$DOCKER_CONFIG" ]]; then
+            [[ -z "${REGISTRY:-}" ]] || docker logout "$REGISTRY" || true
+            rm -rf "$DOCKER_CONFIG"
+          fi

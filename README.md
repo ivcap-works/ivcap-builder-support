@@ -11,6 +11,9 @@ This repo must stay **public** (public repos can only call public workflows) and
 |---|---|---|---|
 | `.github/workflows/poetry-build.yml` | runs `scripts/build-poetry.sh`: pinned Poetry + `poetry-plugin-ivcap` in a throw-away virtualenv, then `poetry ivcap docker-build`, and (default) a second step `scripts/docker-publish.sh` that logs in to the registry and pushes the image (`publish: false` = build only), in a chosen directory (**needs Docker on the runner**) | `piplup-ev` | any repo in the org |
 | `.github/workflows/docker-publish.yml` | docker login, build, push | `docker-builder` | named repos only |
+| `.github/workflows/make-deploy.yml` | docker login, `make -C <working-directory> <target>`, then logout and removal of the credentials (also when make fails) | `docker-builder` | named repos only |
+
+`make-deploy.yml` inputs: `target` (required; letters, digits, `_ . -`, not starting with `-`) and `working-directory` (default `.`, must stay inside the repo). During make, `DOCKER_CONFIG` (a private config directory holding the login) and `REGISTRY` are set, so a plain `docker push $REGISTRY/...` in the Makefile works. **The Makefile runs with the robot login available, so it can use that account: only list repos you trust.**
 
 Calling them: see `examples/`. Inputs are validated by the workflows. `docker-publish.yml` takes no secrets: the registry host and the single robot account are read from files on the Docker runner (next section).
 
