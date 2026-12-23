@@ -6,23 +6,18 @@
 # `docker buildx build`. Docker access is effectively root on that machine.
 #
 # Usage: [POETRY_VERSION=<x.y.z>] [IVCAP_PLUGIN_VERSION=<x.y.z>] build-poetry.sh [working-directory]
-# POETRY_VERSION defaults to 2.5.3.
+# POETRY_VERSION defaults to 2.5.3. If IVCAP_PLUGIN_VERSION is empty, the latest
+# poetry-plugin-ivcap is installed (it is installed into the same virtualenv as
+# Poetry, so Poetry loads it).
 #
-# PUBLISH=1 runs `poetry ivcap docker-publish` (build + push with the ivcap CLI)
-# instead of `docker-build`. That needs the `ivcap` CLI on the runner.
-#
-# poetry-plugin-ivcap is installed next to Poetry (same virtualenv, so Poetry
-# loads it). IVCAP_PLUGIN_VERSION pins it; if empty, the latest release is used.
-#
-# Used by .github/workflows/poetry-build.yml, which fetches this script from
-# this repo (ref: main) on every run. Nothing needs to be installed on the
-# runner except python3 with the venv module.
+# On success the name of the image that was built (e.g. my_svc_amd64:1a2b3c4) is
+# written as `image=<name>` to $GITHUB_OUTPUT (when set) and printed. Publishing
+# is a separate step: scripts/docker-publish.sh.
 set -euo pipefail
 
 WD="${1:-.}"
 POETRY_VERSION="${POETRY_VERSION:-2.5.3}"
 IVCAP_PLUGIN_VERSION="${IVCAP_PLUGIN_VERSION:-}"
-PUBLISH="${PUBLISH:-0}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
@@ -42,10 +37,6 @@ esac
 [[ -d "${WD}" ]] || die "working directory '${WD}' does not exist"
 [[ -f "${WD}/pyproject.toml" ]] || die "no pyproject.toml in '${WD}'"
 command -v python3 >/dev/null || die "python3 not found on this runner"
-[[ "${PUBLISH}" == "0" || "${PUBLISH}" == "1" ]] || die "PUBLISH must be 0 or 1"
-if [[ "${PUBLISH}" == "1" ]]; then
-  command -v ivcap >/dev/null || die "ivcap CLI not found on this runner (poetry ivcap docker-publish needs it)"
-fi
 command -v docker >/dev/null || die "docker not found on this runner (poetry ivcap docker-build needs it)"
 
 VENV="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/poetry-venv.XXXXXX")"
@@ -58,23 +49,24 @@ python3 -m venv "${VENV}" || die "python3 -m venv failed (install python3-venv o
 echo "==> Plugins loaded by Poetry:"
 "${VENV}/bin/poetry" self show plugins || die "could not list Poetry plugins"
 
-if [[ "${PUBLISH}" == "1" ]]; then SUB="docker-publish"; else SUB="docker-build"; fi
-echo "==> poetry ivcap ${SUB} in ${WD}"
+echo "==> poetry ivcap docker-build in ${WD}"
 cd "${WD}"
 LOG="${VENV}/ivcap.log"
 set +e
-"${VENV}/bin/poetry" ivcap "${SUB}" 2>&1 | tee "${LOG}"
+"${VENV}/bin/poetry" ivcap docker-build 2>&1 | tee "${LOG}"
 rc=${PIPESTATUS[0]}
 set -e
 # The plugin reports a failed docker build in its output but may still exit 0,
-# so check its own success messages as well as the exit code.
-[[ "${rc}" -eq 0 ]] || die "poetry ivcap ${SUB} failed (exit ${rc})"
+# so check its own success message as well as the exit code.
+[[ "${rc}" -eq 0 ]] || die "poetry ivcap docker-build failed (exit ${rc})"
 grep -q "Docker build completed successfully" "${LOG}" \
   || die "docker build did not report success (see output above)"
-if [[ "${PUBLISH}" == "1" ]]; then
-  grep -q "package push completed successfully" "${LOG}" \
-    || die "package push did not report success (see output above)"
-  echo "==> Docker image built and published."
+
+# Name of the image just built: the plugin logs its `docker buildx build -t <name> ...` command.
+IMAGE="$(grep -m1 'docker buildx build' "${LOG}" | sed -n 's/.* -t \([^ ]\{1,\}\).*/\1/p')"
+if [[ -n "${IMAGE}" ]]; then
+  echo "==> Docker image built: ${IMAGE}"
+  [[ -z "${GITHUB_OUTPUT:-}" ]] || echo "image=${IMAGE}" >> "${GITHUB_OUTPUT}"
 else
-  echo "==> Docker image built."
+  echo "==> Docker image built (could not read its name from the plugin output)"
 fi

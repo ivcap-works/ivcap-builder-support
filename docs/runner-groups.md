@@ -14,8 +14,9 @@ Status: written from GitHub's documentation, not yet run against the org. Test a
 
 | File | Purpose |
 |---|---|
-| `.github/workflows/poetry-build.yml` | Reusable workflow: `poetry ivcap docker-build` (needs Docker). Currently runs on label `piplup-ev`. |
+| `.github/workflows/poetry-build.yml` | Reusable workflow: `poetry ivcap docker-build`, then `docker-publish.sh` (default). Needs Docker. Currently runs on label `piplup-ev`. |
 | `.github/workflows/docker-publish.yml` | Reusable workflow: docker login + build + push. Runs on label `docker-builder`. |
+| `scripts/docker-publish.sh` | Logs in to the registry with the robot account (files on the runner), tags and pushes the image built by `build-poetry.sh`. |
 | `scripts/build-poetry.sh` | Build script used by `poetry-build.yml`; fetched from `main` on every run. Needs python3 with venv and Docker on the runner. |
 | `examples/poetry-caller.yml`, `examples/docker-caller.yml` | What a calling repo contains. |
 | `scripts/setup-runner-groups.sh` | Creates/updates the two runner groups through the REST API. |
