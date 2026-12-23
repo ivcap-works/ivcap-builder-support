@@ -12,7 +12,7 @@ This repo must stay **public** (public repos can only call public workflows) and
 | `.github/workflows/poetry-build.yml` | runs `scripts/build-poetry.sh`: pinned Poetry + `poetry-plugin-ivcap` in a throw-away virtualenv, then `poetry ivcap docker-build`, in a chosen directory (**needs Docker on the runner**) | `piplup-ev` | any repo in the org |
 | `.github/workflows/docker-publish.yml` | docker login, build, push | `docker-builder` | named repos only |
 
-Calling them: see `examples/`. Inputs are validated by the workflows; secrets (`REGISTRY_USER`, `REGISTRY_TOKEN`) are passed explicitly by the caller.
+Calling them: see `examples/`. Inputs are validated by the workflows. `docker-publish.yml` takes no secrets: the registry host and the single robot account are read from files on the Docker runner (next section).
 
 Example (any repo, `.github/workflows/build.yml`). The `on:` block is required; without it GitHub treats the file as invalid:
 
@@ -30,7 +30,27 @@ jobs:
       working-directory: "."
       poetry-version: "2.5.3"          # optional; default 2.5.3
       ivcap-plugin-version: "0.6.3"    # optional; empty = latest
+      # publish: true                  # also log in and run `poetry ivcap docker-publish`
 ```
+
+`publish: true` makes `poetry-build.yml` log in with the robot account (files on the runner, next section) and run `poetry ivcap docker-publish` instead of `docker-build`. The plugin pushes with the `ivcap` CLI (`ivcap package push --force --local <image>`), so the `ivcap` CLI must be installed and authenticated for the `github-runner` account on that machine. Whether the CLI uses the Docker login is not verified.
+
+## Registry credential on the Docker runner
+
+All pushes to the local registry use one robot account, independent of image and repo. It is stored on the Docker runner machine, not in GitHub. Set it up once on that machine:
+
+```
+sudo install -d -m 0750 -o root -g github-runner /etc/ivcap-builder
+printf '%s' 'registry.example.org:5000' | sudo tee /etc/ivcap-builder/registry-host >/dev/null
+printf '%s' 'robot$name'                | sudo tee /etc/ivcap-builder/registry-user >/dev/null
+sudo sh -c 'umask 077; cat > /etc/ivcap-builder/registry-token'      # type the password, then Ctrl-D
+sudo chown root:github-runner /etc/ivcap-builder/registry-* && sudo chmod 0440 /etc/ivcap-builder/registry-*
+```
+
+- The workflow reads exactly these three files. The paths and the registry host are **not** inputs: a caller that could choose either could send the password to another host or read other files.
+- Any code running in a job on that runner (Dockerfile, build scripts, plugins) runs as `github-runner` and can read the files. Keep the runner restricted to the `trusted` group and keep the robot account's rights to push only.
+- To rotate the password, replace `registry-token` on the machine. Nothing changes in GitHub.
+- A missing or unreadable file fails the job at the first step with a clear message.
 
 ## Testing the build locally
 

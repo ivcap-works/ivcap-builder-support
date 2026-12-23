@@ -94,6 +94,6 @@ Test all four rows once. I have not seen how GitHub applies the workflow restric
 
 ## Not covered
 
-- Secrets (`REGISTRY_USER`, `REGISTRY_TOKEN`) are passed by each caller. An org-level secret is readable by every workflow in a repo that has access to it.
+- The registry robot credential is read from files on the Docker runner (see README.md), not from GitHub secrets. Any job on that runner can read it, so keep that runner restricted to the `trusted` group.
 - Docker access for the runner user is effectively root on that machine.
 - Parallel jobs need more runner instances; with one runner per group, jobs run one after another.

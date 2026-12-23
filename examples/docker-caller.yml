@@ -1,4 +1,4 @@
-# In a calling repo: .github/workflows/publish.yml
+# In a calling repo (one of the `trusted` repos): .github/workflows/publish.yml
 name: publish
 
 on:
@@ -9,9 +9,7 @@ jobs:
   publish:
     uses: ivcap-works/ivcap-builder-support/.github/workflows/docker-publish.yml@main
     with:
-      registry: registry.example.org
       image: ivcap/my-service
       tag: ${{ github.sha }}
-    secrets:
-      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
-      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+    # No secrets: the registry host and the robot account are read from files
+    # on the Docker runner machine (see README.md).

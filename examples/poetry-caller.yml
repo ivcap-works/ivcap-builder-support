@@ -12,3 +12,4 @@ jobs:
       working-directory: "."
       poetry-version: "2.5.3"          # optional; default 2.5.3
       ivcap-plugin-version: "0.6.3"    # optional; empty = latest
+      # publish: true                  # log in to the local registry, then `poetry ivcap docker-publish`

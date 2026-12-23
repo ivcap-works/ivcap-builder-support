@@ -4,7 +4,8 @@
 #
 # The build logic is scripts/build-poetry.sh in this repo, fetched from main on
 # every run (nothing is deployed on the runner machine). It installs Poetry and
-# poetry-plugin-ivcap and runs `poetry ivcap docker-build`.
+# poetry-plugin-ivcap and runs `poetry ivcap docker-build`, or, with `publish: true`,
+# logs in to the registry and runs `poetry ivcap docker-publish`.
 #
 # !! That needs Docker (with buildx) on the runner. Check the `runs-on` labels. !!
 name: poetry-build
@@ -20,6 +21,10 @@ on:
         description: Exact Poetry version to install
         type: string
         default: "2.5.3"
+      publish:
+        description: If true, log in to the local registry and run `poetry ivcap docker-publish` (build + push) instead of `docker-build`
+        type: boolean
+        default: false
       ivcap-plugin-version:
         description: Exact poetry-plugin-ivcap version, e.g. 0.6.3. Empty = latest release.
         type: string
@@ -48,10 +53,37 @@ jobs:
           sparse-checkout: scripts
           persist-credentials: false
 
-      - name: poetry ivcap docker-build
+      # Only when publishing: log in with the robot account stored on this runner
+      # machine (root-owned files, see README.md). Paths are fixed on purpose.
+      - name: Docker login
+        if: ${{ inputs.publish }}
+        env:
+          CRED_DIR: /etc/ivcap-builder
+        run: |
+          for f in registry-host registry-user registry-token; do
+            [[ -r "$CRED_DIR/$f" ]] || { echo "missing or unreadable $CRED_DIR/$f on this runner" >&2; exit 1; }
+          done
+          REGISTRY="$(tr -d '\r\n' < "$CRED_DIR/registry-host")"
+          [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || { echo "bad registry host in $CRED_DIR/registry-host" >&2; exit 1; }
+          echo "REGISTRY=$REGISTRY" >> "$GITHUB_ENV"
+          # Private credentials directory for this job only; removed at the end.
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
+          mkdir -p "$DOCKER_CONFIG"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          # Password goes via stdin, never on the command line.
+          docker login "$REGISTRY" --username "$(tr -d '\r\n' < "$CRED_DIR/registry-user")" --password-stdin < "$CRED_DIR/registry-token"
+
+      - name: poetry ivcap docker-build / docker-publish
         env:
           # Inputs come from the calling repo: passed via env, validated by the script.
           WD: ${{ inputs.working-directory }}
           POETRY_VERSION: ${{ inputs.poetry-version }}
           IVCAP_PLUGIN_VERSION: ${{ inputs.ivcap-plugin-version }}
+          PUBLISH: ${{ inputs.publish && '1' || '0' }}
         run: bash _builder/scripts/build-poetry.sh "$WD"
+
+      - name: Docker logout
+        if: ${{ always() && inputs.publish }}
+        run: |
+          [[ -n "${REGISTRY:-}" ]] && docker logout "$REGISTRY" || true
+          rm -rf "$RUNNER_TEMP/docker-config"
