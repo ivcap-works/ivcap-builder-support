@@ -1,0 +1,17 @@
+# In a calling repo: .github/workflows/publish.yml
+name: publish
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  publish:
+    uses: ivcap-works/ivcap-builder-support/.github/workflows/docker-publish.yml@main
+    with:
+      registry: registry.example.org
+      image: ivcap/my-service
+      tag: ${{ github.sha }}
+    secrets:
+      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}

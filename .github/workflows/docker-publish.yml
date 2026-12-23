@@ -1,0 +1,84 @@
+# Reusable workflow: build a Docker image and push it to a registry.
+# Put it next to poetry-build.yml as .github/workflows/docker-publish.yml and add
+#   ivcap-works/ivcap-builder-support/.github/workflows/docker-publish.yml@refs/heads/main
+# to the runner group's workflow list.
+#
+# The runner machine must have Docker. Use a runner that is NOT the Kubernetes
+# control-plane node, and give it its own label (replace `docker-builder` below).
+name: docker-publish
+
+on:
+  workflow_call:
+    inputs:
+      registry:
+        description: Registry host[:port], e.g. registry.example.org
+        type: string
+        required: true
+      image:
+        description: Image path without registry, e.g. ivcap/my-service
+        type: string
+        required: true
+      tag:
+        description: Image tag
+        type: string
+        default: latest
+      context:
+        description: Build context directory relative to the repo root
+        type: string
+        default: "."
+    secrets:
+      REGISTRY_USER:
+        required: true
+      REGISTRY_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: [self-hosted, docker-builder]
+    timeout-minutes: 30
+    env:
+      REGISTRY: ${{ inputs.registry }}
+      IMAGE: ${{ inputs.image }}
+      TAG: ${{ inputs.tag }}
+      CONTEXT: ${{ inputs.context }}
+    steps:
+      - name: Validate inputs
+        run: |
+          # Inputs come from the calling repo: never trust them.
+          [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?$ ]]      || { echo "bad registry" >&2; exit 1; }
+          [[ "$IMAGE"    =~ ^[a-z0-9]+([._/-][a-z0-9]+)*$ ]]    || { echo "bad image" >&2; exit 1; }
+          [[ "$TAG"      =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "bad tag" >&2; exit 1; }
+          case "$CONTEXT" in ""|/*|*..*|*[!A-Za-z0-9._/-]*) echo "bad context" >&2; exit 1 ;; esac
+        shell: bash
+
+      - uses: actions/checkout@v4
+
+      - name: Docker login
+        env:
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          # Private credentials directory for this job only; removed at the end.
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
+          mkdir -p "$DOCKER_CONFIG"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          # Token goes via stdin, never on the command line.
+          printf '%s' "$REGISTRY_TOKEN" | docker login "$REGISTRY" --username "$REGISTRY_USER" --password-stdin
+        shell: bash
+
+      - name: Build and push
+        run: |
+          ref="$REGISTRY/$IMAGE:$TAG"
+          docker build --tag "$ref" "$CONTEXT"
+          docker push "$ref"
+        shell: bash
+
+      - name: Docker logout
+        if: always()
+        run: |
+          docker logout "$REGISTRY" || true
+          rm -rf "$RUNNER_TEMP/docker-config"
+        shell: bash

@@ -1,0 +1,57 @@
+# Reusable workflow. Lives in this repo as .github/workflows/poetry-build.yml.
+# The runner group restricts the poetry runner to exactly this file on main:
+#   ivcap-works/ivcap-builder-support/.github/workflows/poetry-build.yml@refs/heads/main
+#
+# The build logic is scripts/build-poetry.sh in this repo, fetched from main on
+# every run (nothing is deployed on the runner machine). It installs Poetry and
+# poetry-plugin-ivcap and runs `poetry ivcap docker-build`.
+#
+# !! That needs Docker (with buildx) on the runner. Check the `runs-on` labels. !!
+name: poetry-build
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory (relative to the repo root) containing pyproject.toml
+        type: string
+        default: "."
+      poetry-version:
+        description: Exact Poetry version to install
+        type: string
+        default: "2.5.3"
+      ivcap-plugin-version:
+        description: Exact poetry-plugin-ivcap version, e.g. 0.6.3. Empty = latest release.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: [self-hosted, piplup-ev]
+    timeout-minutes: 15
+    steps:
+      # The calling repo: the code to build. (In a called workflow, checkout
+      # fetches the CALLER's repository.)
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # This repo: only the scripts/ folder, pinned to main.
+      - uses: actions/checkout@v4
+        with:
+          repository: ivcap-works/ivcap-builder-support
+          ref: main
+          path: _builder
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: poetry ivcap docker-build
+        env:
+          # Inputs come from the calling repo: passed via env, validated by the script.
+          WD: ${{ inputs.working-directory }}
+          POETRY_VERSION: ${{ inputs.poetry-version }}
+          IVCAP_PLUGIN_VERSION: ${{ inputs.ivcap-plugin-version }}
+        run: bash _builder/scripts/build-poetry.sh "$WD"
