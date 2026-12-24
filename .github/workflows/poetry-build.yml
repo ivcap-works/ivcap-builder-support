@@ -30,6 +30,10 @@ on:
         description: Project/domain in the registry (image goes to <registry>/<domain>/<name>:<tag>)
         type: string
         default: "science-digital"
+      project-id:
+        description: Optional additional namespace under docker-domain for the published image
+        type: string
+        default: ""
       image-name:
         description: "Base image name (empty = built image name without tag and arch suffix). The architecture is appended, e.g. name_amd64."
         type: string
@@ -90,6 +94,7 @@ jobs:
           CRED_DIR: /etc/ivcap-builder
           IMAGE_LOCAL: ${{ steps.build.outputs.image }}
           DOCKER_DOMAIN: ${{ inputs.docker-domain }}
+          PROJECT_ID: ${{ inputs.project-id }}
           IMAGE_NAME: ${{ inputs.image-name }}
           IMAGE_TAG: ${{ inputs.image-tag }}
           REQUIRE_ARCH: ${{ inputs.arch }}

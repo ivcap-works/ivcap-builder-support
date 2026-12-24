@@ -12,4 +12,5 @@ jobs:
       working-directory: "."
       poetry-version: "2.5.3"          # optional; default 2.5.3
       ivcap-plugin-version: "0.6.3"    # optional; empty = latest
+      # project-id: my-project         # optional namespace under docker-domain
       # publish: false                 # default is true: log in, then `poetry ivcap docker-publish`; false = build only

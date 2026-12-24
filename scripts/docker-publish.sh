@@ -6,7 +6,7 @@
 #    never touches the normal ~/.docker/config.json of the runner account;
 #  - reuses the CLI plugins (buildx) of the normal docker config if present;
 #  - logs in with the robot account (password via stdin, never on a command line),
-#    tags the image as <registry>/<domain>/<name>:<tag> and pushes it;
+#    tags the image as <registry>/<domain>[/<project-id>]/<name>:<tag> and pushes it;
 #  - logs out and deletes the config directory on exit, also after a failure.
 #
 # The registry host, robot account name and password are read from root-owned
@@ -20,11 +20,12 @@
 #   IMAGE_LOCAL    (required) local image to publish, e.g. my_svc_amd64:1a2b3c4
 #                  (the `image` output of scripts/build-poetry.sh)
 #   DOCKER_DOMAIN  [science-digital] project/domain in the registry
+#   PROJECT_ID     [empty] optional additional namespace under the domain
 #   IMAGE_NAME     [IMAGE_LOCAL without tag and _<arch> suffix] base name; the
 #                  architecture is always appended: <IMAGE_NAME>_<arch>
 #   IMAGE_TAG      [the tag of IMAGE_LOCAL, e.g. the git commit hash]
 #
-# Result: <registry>/<domain>/<name>_<arch>:<tag>, e.g. .../batch_tester_amd64:566c371
+# Result: <registry>/<domain>[/<project-id>]/<name>_<arch>:<tag>
 #   REQUIRE_ARCH   [amd64] the image must have this architecture
 #   CRED_DIR       [/etc/ivcap-builder]
 set -euo pipefail
@@ -33,6 +34,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 IMAGE_LOCAL="${IMAGE_LOCAL:-}"
 DOCKER_DOMAIN="${DOCKER_DOMAIN:-science-digital}"
+PROJECT_ID="${PROJECT_ID:-}"
 IMAGE_NAME="${IMAGE_NAME:-}"
 IMAGE_TAG="${IMAGE_TAG:-${IMAGE_LOCAL##*:}}"
 REQUIRE_ARCH="${REQUIRE_ARCH:-amd64}"
@@ -42,6 +44,7 @@ CRED_DIR="${CRED_DIR:-/etc/ivcap-builder}"
 [[ -n "${IMAGE_LOCAL}" ]] || die "IMAGE_LOCAL is not set (no image was built or its name could not be read)."
 [[ "${IMAGE_LOCAL}" =~ ^[a-z0-9][a-z0-9_./-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "bad IMAGE_LOCAL '${IMAGE_LOCAL}'"
 [[ "${DOCKER_DOMAIN}" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]] || die "bad DOCKER_DOMAIN '${DOCKER_DOMAIN}'"
+[[ -z "${PROJECT_ID}" || "${PROJECT_ID}" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]] || die "bad PROJECT_ID '${PROJECT_ID}'"
 [[ "${IMAGE_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "bad IMAGE_TAG '${IMAGE_TAG}'"
 if [[ -z "${IMAGE_NAME}" ]]; then
   IMAGE_NAME="${IMAGE_LOCAL%%:*}"
@@ -68,7 +71,7 @@ ARCH="$(docker image inspect --format '{{.Architecture}}' "${IMAGE_LOCAL}" 2>/de
 # The real architecture (amd64) is used in the name, whatever the local name said (x86_64).
 IMAGE_NAME="${IMAGE_NAME}_${ARCH}"
 
-REMOTE="${REGISTRY}/${DOCKER_DOMAIN}/${IMAGE_NAME}:${IMAGE_TAG}"
+REMOTE="${REGISTRY}/${DOCKER_DOMAIN}/${PROJECT_ID:+${PROJECT_ID}/}${IMAGE_NAME}:${IMAGE_TAG}"
 
 # Own docker config directory (see header).
 NORMAL_CONFIG="${DOCKER_CONFIG:-${HOME}/.docker}"
